@@ -1692,7 +1692,7 @@ body.view-only #unconfirmBookingBtn,
 body.view-only #emailConfirmationBtn,
 body.view-only form button[type="submit"] { display: none !important; }
 body.view-only form input, body.view-only form select, body.view-only form textarea { pointer-events: none; background: #f6f5f2; }
-body.view-only::before { content: 'View only — ask Matt, Kate, Louis or Greg to add or change bookings'; display: block; padding: 8px 16px; background: #fff6c7; color: #1f2430; font-size: 13px; text-align: center; }
+body.view-only::before { content: 'View only — ask Matt, Kate, Louis, Greg, Nigel or Tom to add or change bookings'; display: block; padding: 8px 16px; background: #fff6c7; color: #1f2430; font-size: 13px; text-align: center; }
 /* Inside the Ducknest: its own header does the job. */
 body.embedded #signOutBtn { display: none; }
 
