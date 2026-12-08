@@ -175,7 +175,7 @@ final class GoogleCalendarService
         $query = http_build_query([
             'timeMin' => $timeMin, 'timeMax' => $timeMax, 'singleEvents' => 'true', 'orderBy' => 'startTime',
             'maxResults' => 2500, 'timeZone' => app_config()['timezone'],
-            'fields' => 'items(status,summary,visibility,transparency,eventType,start,end,attendees(self,responseStatus))',
+            'fields' => 'items(status,summary,visibility,transparency,eventType,start,end,attendees(self,email,resource,responseStatus))',
         ]);
         $listReqs = [];
         foreach ($tokens as $email => $token) {
@@ -210,7 +210,19 @@ final class GoogleCalendarService
                 }
                 $private = in_array($ev['visibility'] ?? 'default', ['private', 'confidential'], true);
                 $title = trim((string) ($ev['summary'] ?? ''));
+                // Outside organisations invited (email domains only, not people), for
+                // telling client meetings from internal ones; none for private events.
+                $domains = [];
+                foreach ($private ? [] : ($ev['attendees'] ?? []) as $a) {
+                    $d = strtolower((string) substr(strrchr((string) ($a['email'] ?? ''), '@') ?: '', 1));
+                    if ($d === '' || !empty($a['resource']) || ($a['responseStatus'] ?? '') === 'declined'
+                        || $d === 'fuzzyduck.co.uk' || preg_match('/(^|\.)(google\.com|calendar\.google\.com)$/', $d)) {
+                        continue;
+                    }
+                    $domains[$d] = true;
+                }
                 $busy[] = [
+                    'domains' => array_keys($domains),
                     'start' => (new DateTime($ev['start']['dateTime']))->setTimezone($tz)->format('Y-m-d H:i'),
                     'end' => (new DateTime($ev['end']['dateTime']))->setTimezone($tz)->format('Y-m-d H:i'),
                     'title' => $private || $title === '' ? 'Busy' : mb_substr($title, 0, 120),
