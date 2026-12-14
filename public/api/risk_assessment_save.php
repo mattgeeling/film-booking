@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../lib/bootstrap.php';
+require_once __DIR__ . '/../../lib/doc_schema.php';
 
 $userEmail = require_editor();
 
@@ -91,6 +92,41 @@ $stmt->execute([
     'signoff_producer_name' => $signoffProducerName ?: null,
     'signoff_producer_date' => $signoffProducerDate ?: null,
     'created_by' => $userEmail,
+]);
+
+// Drone flight details (a drone risk assessment) and images printed at the end.
+ensure_doc_schema($pdo);
+$drone = is_array($body['drone'] ?? null) ? $body['drone'] : null;
+if ($drone !== null) {
+    $text = fn($k, $n = 500) => mb_substr(trim((string) ($drone[$k] ?? '')), 0, $n);
+    $checklist = [];
+    foreach (array_slice(is_array($drone['checklist'] ?? null) ? $drone['checklist'] : [], 0, 60) as $r) {
+        if (!is_array($r)) continue;
+        $row = [
+            'hazard' => mb_substr(trim((string) ($r['hazard'] ?? '')), 0, 300),
+            'remedy' => mb_substr(trim((string) ($r['remedy'] ?? '')), 0, 3000),
+            'risk' => mb_substr(trim((string) ($r['risk'] ?? '')), 0, 10),
+        ];
+        if ($row['hazard'] !== '' || $row['remedy'] !== '') $checklist[] = $row;
+    }
+    $drone = [
+        'on' => !empty($drone['on']),
+        'pilot' => $text('pilot'),
+        'operator_id' => $text('operator_id', 60),
+        'operator_expiry' => $text('operator_expiry', 10),
+        'flyer_id' => $text('flyer_id', 60),
+        'flyer_expiry' => $text('flyer_expiry', 10),
+        'kit' => $text('kit'),
+        'notes' => $text('notes', 2000),
+        'checklist' => $checklist,
+        'method' => $text('method', 10000),
+        'map_note' => $text('map_note', 2000),
+    ];
+}
+$pdo->prepare('UPDATE risk_assessments SET drone = ?, images = ? WHERE booking_id = ?')->execute([
+    $drone === null ? null : json_encode($drone),
+    json_encode(clean_doc_images($body['images'] ?? [])),
+    $bookingId,
 ]);
 
 json_ok(['booking_id' => $bookingId]);

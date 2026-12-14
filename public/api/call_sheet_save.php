@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../lib/bootstrap.php';
+require_once __DIR__ . '/../../lib/doc_schema.php';
 
 $userEmail = require_editor();
 
@@ -81,6 +82,15 @@ $stmt->execute([
     'nearest_ae' => $nearestAe ?: null,
     'location_map' => $locationMap ?: null,
     'created_by' => $userEmail,
+]);
+
+// General notes (printed at the top) and images (printed at the end).
+ensure_doc_schema($pdo);
+$generalNotes = mb_substr(trim((string) ($body['general_notes'] ?? '')), 0, 10000);
+$pdo->prepare('UPDATE call_sheets SET general_notes = ?, images = ? WHERE booking_id = ?')->execute([
+    $generalNotes !== '' ? $generalNotes : null,
+    json_encode(clean_doc_images($body['images'] ?? [])),
+    $bookingId,
 ]);
 
 json_ok(['booking_id' => $bookingId]);

@@ -1708,3 +1708,16 @@ body.gathering-docs #riskAssessmentBackdrop { visibility: hidden; }
   body.printing-all #riskAssessmentPrintArea:not(:empty) { break-before: page; }
   body.printing-all .doc-all-links-title { break-before: page; margin-top: 0; }
 }
+
+/* Images on call sheets and risk assessments (Dec 2026) */
+.doc-images { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 0.5rem; }
+.doc-image-item { display: grid; grid-template-columns: 120px 1fr auto; gap: 0.6rem; align-items: center; }
+.doc-image-item img { width: 120px; height: 80px; object-fit: cover; border-radius: 4px; border: 1px solid #ddd; }
+.doc-image-tools { display: flex; gap: 0.25rem; }
+.doc-image-add { cursor: pointer; display: inline-block; }
+.ra-drone-toggle { margin: 0.5rem 0 0.75rem; font-weight: 600; }
+.doc-print-images .cs-print-box-body { display: block; }
+.doc-print-image { margin: 0 0 0.6rem; break-inside: avoid; page-break-inside: avoid; text-align: center; }
+.doc-print-image img { max-width: 100%; max-height: 120mm; object-fit: contain; }
+.doc-print-image figcaption { font-size: 0.78rem; color: #444; margin-top: 0.2rem; }
+.ra-expiry { color: #555; font-size: 0.85em; }

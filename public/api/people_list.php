@@ -2,11 +2,14 @@
 
 require_once __DIR__ . '/../../lib/bootstrap.php';
 
+require_once __DIR__ . '/../../lib/doc_schema.php';
+
 require_login();
+ensure_doc_schema(db());
 
 $includeInactive = isset($_GET['include_inactive']) && $_GET['include_inactive'] === '1';
 
-$sql = 'SELECT id, name, role, email, is_main_shooter, active FROM people';
+$sql = 'SELECT id, name, role, email, phone, car_reg, is_main_shooter, active FROM people';
 if (!$includeInactive) {
     $sql .= ' WHERE active = 1';
 }

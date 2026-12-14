@@ -245,6 +245,8 @@
     personRole: document.getElementById('personRole'),
     personEmail: document.getElementById('personEmail'),
     personIsMainShooter: document.getElementById('personIsMainShooter'),
+    personPhone: document.getElementById('personPhone'),
+    personCarReg: document.getElementById('personCarReg'),
     personFormError: document.getElementById('personFormError'),
     peopleTableBody: document.getElementById('peopleTableBody'),
     viewAdminBtn: document.getElementById('viewAdminBtn'),
@@ -1392,7 +1394,7 @@
           ${links.map((d) => `<li><strong>${csEscapeHtml(d.label)}:</strong> ${csEscapeHtml(d.url)}</li>`).join('')}</ul>`
         : '';
       document.body.classList.remove('gathering-docs');
-      triggerDocumentPrint(el.callSheetPrintArea, callSheet, [[el.shotListPrintArea, shots], [el.riskAssessmentPrintArea, risk + linksHtml]]);
+      triggerDocumentPrint(el.callSheetPrintArea, callSheet, [[el.shotListPrintArea, shots], [el.riskAssessmentPrintArea, risk + linksHtml]], docFileName(booking, 'Paperwork'));
     } catch (err) {
       showFormError(err.message);
     } finally {
@@ -1821,6 +1823,163 @@
     { key: 'email', placeholder: 'Email' },
     { key: 'call_time', placeholder: 'Call time', type: 'time', flex: '0 0 110px' },
   ];
+  // The production crew also has each person's car reg (from People; delete
+  // it on the row if it isn't wanted).
+  const CS_CREW_FIELDS = [...CS_PERSON_FIELDS, { key: 'reg', placeholder: 'Car reg', flex: '0 0 100px' }];
+  const CS_CREW_KEYS = CS_CREW_FIELDS.map((f) => f.key);
+
+  // Typing or changing a crew name that's in People fills in their number
+  // and reg, where those are still blank.
+  function fillCrewFromPeople(row) {
+    const name = (row.querySelector('[data-key="name"]').value || '').trim().toLowerCase();
+    const person = (state.csPeople || []).find((p) => p.name.trim().toLowerCase() === name);
+    if (!person) return;
+    const contact = row.querySelector('[data-key="contact"]');
+    const reg = row.querySelector('[data-key="reg"]');
+    if (contact && !contact.value.trim() && person.phone) contact.value = person.phone;
+    if (reg && !reg.value.trim() && person.car_reg) reg.value = person.car_reg;
+  }
+
+  function buildCrewRow(values) {
+    buildCallSheetFieldRow(el.csProductionRows, CS_CREW_FIELDS, values);
+    const row = el.csProductionRows.lastElementChild;
+    row.querySelector('[data-key="name"]').addEventListener('change', () => fillCrewFromPeople(row));
+  }
+
+  // Images on a document (call sheet or risk assessment), printed at the end:
+  // [{src (a shrunk JPEG as a data URL), caption}].
+  const docImages = { cs: [], ra: [] };
+
+  function renderDocImages(kind) {
+    const box = document.getElementById(kind === 'cs' ? 'csImages' : 'raImages');
+    box.innerHTML = '';
+    docImages[kind].forEach((img, i) => {
+      const item = document.createElement('div');
+      item.className = 'doc-image-item';
+      const pic = document.createElement('img');
+      pic.src = img.src;
+      pic.alt = img.caption || 'Image';
+      const caption = document.createElement('input');
+      caption.type = 'text';
+      caption.placeholder = 'Caption (optional)';
+      caption.value = img.caption || '';
+      caption.addEventListener('input', () => { img.caption = caption.value; });
+      const tools = document.createElement('div');
+      tools.className = 'doc-image-tools';
+      const mk = (label, title, fn, disabled) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cs-remove-row';
+        b.textContent = label;
+        b.title = title;
+        b.disabled = !!disabled;
+        b.addEventListener('click', fn);
+        tools.appendChild(b);
+      };
+      mk('↑', 'Move up', () => { docImages[kind].splice(i - 1, 0, docImages[kind].splice(i, 1)[0]); renderDocImages(kind); }, i === 0);
+      mk('↓', 'Move down', () => { docImages[kind].splice(i + 1, 0, docImages[kind].splice(i, 1)[0]); renderDocImages(kind); }, i === docImages[kind].length - 1);
+      mk('Remove', 'Remove this image', () => { docImages[kind].splice(i, 1); renderDocImages(kind); });
+      item.appendChild(pic);
+      item.appendChild(caption);
+      item.appendChild(tools);
+      box.appendChild(item);
+    });
+  }
+
+  // Shrinks a picked image to at most 1600px on its longest side as a JPEG,
+  // so documents stay small enough to save and print quickly.
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error(`Couldn't read ${file.name}`));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error(`${file.name} isn't an image this browser can open`));
+        img.onload = () => {
+          const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.naturalWidth * scale);
+          canvas.height = Math.round(img.naturalHeight * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function addDocImageFiles(kind, input) {
+    const files = Array.from(input.files || []);
+    input.value = '';
+    for (const file of files) {
+      if (docImages[kind].length >= 20) { alert('Up to 20 images per document.'); break; }
+      try {
+        docImages[kind].push({ src: await shrinkImage(file), caption: '' });
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+    renderDocImages(kind);
+  }
+
+  function docImagesForSave(kind) {
+    return docImages[kind].map((img) => ({ src: img.src, caption: (img.caption || '').trim() }));
+  }
+
+  function docImagesPrintHtml(kind) {
+    const imgs = docImagesForSave(kind);
+    if (!imgs.length) return '';
+    return `
+      <div class="cs-print-box doc-print-images">
+        <div class="cs-print-box-title">IMAGES</div>
+        <div class="cs-print-box-body">${imgs.map((img) => `
+          <figure class="doc-print-image">
+            <img src="${img.src}" alt="${csEscapeHtml(img.caption || 'Image')}">
+            ${img.caption ? `<figcaption>${csEscapeHtml(img.caption)}</figcaption>` : ''}
+          </figure>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  // The default Fuzzy Duck kit: put it in as the first equipment line, or
+  // save the current "Fuzzy Duck" line as the default.
+  function csDefaultKitNote(text) {
+    const note = document.getElementById('csDefaultKitNote');
+    note.textContent = text;
+    note.classList.toggle('hidden', !text);
+  }
+
+  function addDefaultKitLine() {
+    const kit = state.csDefaultKit;
+    if (!kit || !String(kit.items || '').trim()) {
+      csDefaultKitNote('No default Fuzzy Duck kit saved yet — list the kit on a "Fuzzy Duck" line, then press "Save Fuzzy Duck line as the default kit".');
+      return;
+    }
+    buildCallSheetFieldRow(el.csEquipmentRows, CS_EQUIPMENT_FIELDS, { supplier: kit.supplier || 'Fuzzy Duck', items: kit.items });
+    el.csEquipmentRows.prepend(el.csEquipmentRows.lastElementChild);
+    csDefaultKitNote('Fuzzy Duck kit added as the first line — save the call sheet to keep it.');
+  }
+
+  async function saveDefaultKitLine() {
+    const rows = collectCallSheetRows(el.csEquipmentRows, ['supplier', 'items']);
+    const line = rows.find((r) => /fuzzy\s*duck/i.test(r.supplier)) || null;
+    if (!line) {
+      csDefaultKitNote('Add a line with "Fuzzy Duck" as the supplier and the kit listed, then try again.');
+      return;
+    }
+    try {
+      const data = await apiPost('api/doc_settings.php', { default_fd_kit: line });
+      state.csDefaultKit = data.default_fd_kit;
+      csDefaultKitNote('Saved as the default Fuzzy Duck kit. New call sheets on Fuzzy Duck kit start with it.');
+    } catch (err) {
+      csDefaultKitNote(`Couldn't save: ${err.message}`);
+    }
+  }
+
   const CS_EQUIPMENT_FIELDS = [
     { key: 'supplier', placeholder: 'Supplier', flex: '0 0 160px' },
     { key: 'items', placeholder: 'Equipment (one per line)', type: 'textarea', flex: '1' },
@@ -1902,6 +2061,12 @@
         el.csWhat3Words.value = data.booking.what3words || '';
       }
       el.csDayInfo.value = data.day_info || '';
+      document.getElementById('csGeneralNotes').value = data.general_notes || '';
+      state.csPeople = data.people || [];
+      state.csDefaultKit = data.default_kit || null;
+      csDefaultKitNote('');
+      docImages.cs = (data.images || []).map((img) => ({ src: img.src, caption: img.caption || '' }));
+      renderDocImages('cs');
       el.csLocationContactName.value = data.location_contact_name || '';
       el.csLocationContactPhone.value = data.location_contact_phone || '';
       el.csParkingNotes.value = data.parking_notes || '';
@@ -1923,7 +2088,7 @@
       }
 
       el.csProductionRows.innerHTML = '';
-      for (const row of data.production_crew) buildCallSheetFieldRow(el.csProductionRows, CS_PERSON_FIELDS, row);
+      for (const row of data.production_crew) buildCrewRow(row);
       el.csClientRows.innerHTML = '';
       for (const row of data.client_contacts) buildCallSheetFieldRow(el.csClientRows, CS_PERSON_FIELDS, row);
       el.csEquipmentRows.innerHTML = '';
@@ -1962,7 +2127,7 @@
       el.csParkingNotes.value = data.parking_notes || '';
       el.csNearestAe.value = data.nearest_ae || '';
       el.csProductionRows.innerHTML = '';
-      for (const row of data.production_crew) buildCallSheetFieldRow(el.csProductionRows, CS_PERSON_FIELDS, row);
+      for (const row of data.production_crew) buildCrewRow(row);
       el.csClientRows.innerHTML = '';
       for (const row of data.client_contacts) buildCallSheetFieldRow(el.csClientRows, CS_PERSON_FIELDS, row);
       el.csEquipmentRows.innerHTML = '';
@@ -1994,6 +2159,8 @@
     try {
       await apiPost(`api/call_sheet_save.php?booking_id=${state.callSheetBooking.id}`, {
         day_info: el.csDayInfo.value.trim(),
+        general_notes: document.getElementById('csGeneralNotes').value.trim(),
+        images: docImagesForSave('cs'),
         location_contact_name: el.csLocationContactName.value.trim(),
         location_contact_phone: el.csLocationContactPhone.value.trim(),
         parking_notes: el.csParkingNotes.value.trim(),
@@ -2004,7 +2171,7 @@
         sunrise_sunset: el.csSunriseSunset.value.trim(),
         nearest_ae: el.csNearestAe.value.trim(),
         location_map: el.csLocationMap.value,
-        production_crew: collectCallSheetRows(el.csProductionRows, ['name', 'title', 'contact', 'email', 'call_time']),
+        production_crew: collectCallSheetRows(el.csProductionRows, CS_CREW_KEYS),
         client_contacts: collectCallSheetRows(el.csClientRows, ['name', 'title', 'contact', 'email', 'call_time']),
         equipment: collectCallSheetRows(el.csEquipmentRows, ['supplier', 'items']),
         schedule: collectCallSheetRows(el.csScheduleRows, ['time', 'description']),
@@ -2407,16 +2574,22 @@
     const start = new Date(booking.start_datetime.replace(' ', 'T'));
     const dateLabel = start.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
 
-    const production = collectCallSheetRows(el.csProductionRows, ['name', 'title', 'contact', 'email', 'call_time']);
+    const production = collectCallSheetRows(el.csProductionRows, CS_CREW_KEYS);
     const clients = collectCallSheetRows(el.csClientRows, ['name', 'title', 'contact', 'email', 'call_time']);
     const equipment = collectCallSheetRows(el.csEquipmentRows, ['supplier', 'items']);
     const schedule = collectCallSheetRows(el.csScheduleRows, ['time', 'description']);
+    const generalNotes = document.getElementById('csGeneralNotes').value.trim();
 
-    const personTable = (rows) => rows.length ? `
+    // A Car reg column only when someone on the list has one.
+    const personTable = (rows) => {
+      if (!rows.length) return '<p style="font-size:0.8rem;color:#777;">None added.</p>';
+      const regs = rows.some((r) => (r.reg || '').trim());
+      return `
       <table class="cs-print-table">
-        <thead><tr><th>Name</th><th>Title</th><th>Contact</th><th>Email</th><th>Call time</th></tr></thead>
-        <tbody>${rows.map((r) => `<tr><td>${csEscapeHtml(r.name)}</td><td>${csEscapeHtml(r.title)}</td><td>${csEscapeHtml(r.contact)}</td><td>${csEscapeHtml(r.email)}</td><td>${csEscapeHtml(r.call_time)}</td></tr>`).join('')}</tbody>
-      </table>` : '<p style="font-size:0.8rem;color:#777;">None added.</p>';
+        <thead><tr><th>Name</th><th>Title</th><th>Contact</th><th>Email</th><th>Call time</th>${regs ? '<th>Car reg</th>' : ''}</tr></thead>
+        <tbody>${rows.map((r) => `<tr><td>${csEscapeHtml(r.name)}</td><td>${csEscapeHtml(r.title)}</td><td>${csEscapeHtml(r.contact)}</td><td>${csEscapeHtml(r.email)}</td><td>${csEscapeHtml(r.call_time)}</td>${regs ? `<td>${csEscapeHtml(r.reg || '')}</td>` : ''}</tr>`).join('')}</tbody>
+      </table>`;
+    };
 
     const equipmentRows = equipment.map((r) => `<tr><td>${csEscapeHtml(r.supplier)}</td><td>${csEscapeHtml(r.items).replace(/\n/g, '<br>')}</td></tr>`).join('');
     const scheduleRows = schedule.map((r) => `<tr><td>${csEscapeHtml(r.time)}</td><td>${csEscapeHtml(r.description)}</td></tr>`).join('');
@@ -2436,6 +2609,12 @@
         document is used in compliance with the Act. Store this information securely, don't disclose it to anyone without a
         clear business reason to see it, and destroy it securely once the shoot is complete.
       </div>
+
+      ${generalNotes ? `
+      <div class="cs-print-box">
+        <div class="cs-print-box-title">GENERAL NOTES</div>
+        <div class="cs-print-box-body"><p>${csEscapeHtml(generalNotes).replace(/\n/g, '<br>')}</p></div>
+      </div>` : ''}
 
       <div class="cs-print-box">
         <div class="cs-print-box-title">LOCATION</div>
@@ -2491,15 +2670,37 @@
         </div>
       </div>
 
+      ${docImagesPrintHtml('cs')}
+
       <p class="cs-print-footer">
         30 day payment terms for processing invoices. Please forward invoices to accounts@fuzzyduck.co.uk and cc the production manager.
       </p>
     `;
   }
 
+  // The name "Save as PDF" suggests: the booking's title (its job code and
+  // name), the document and the date, e.g. UU1350_BNWU2027_MoorPool_DroneRiskAss_09Dec26.
+  function docFileName(booking, docLabel) {
+    if (!booking) return document.title;
+    const d = new Date(String(booking.start_datetime || '').replace(' ', 'T'));
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const date = isNaN(d) ? '' : `${String(d.getDate()).padStart(2, '0')}${months[d.getMonth()]}${String(d.getFullYear()).slice(2)}`;
+    let title = String(booking.title || '').trim();
+    // No job code at the start of the title: lead with the Synergist job number.
+    const jobNo = String(booking.synergist_job_number || '').replace(/^\d+\/0*/, '');
+    if (jobNo && !/^[A-Z]{2,5}\d{2,4}\b/i.test(title)) title = `${jobNo} ${title}`;
+    return [title, docLabel, date].filter(Boolean).join('_')
+      .replace(/[\\/:*?"<>|#%&{}$!'@+`=]/g, '')
+      .replace(/\s*[—–]\s*|\s+-\s+/g, '_')
+      .replace(/\s+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_|_$/g, '');
+  }
+
   // others: more [printArea, html] pairs printed in the same go, each
-  // starting a new page (Download all paperwork).
-  function triggerDocumentPrint(printAreaEl, html, others = []) {
+  // starting a new page (Download all paperwork). fileName: the name the
+  // print dialog suggests when saving as a PDF (it uses the page title).
+  function triggerDocumentPrint(printAreaEl, html, others = [], fileName = '') {
     el.callSheetPrintArea.innerHTML = '';
     el.shotListPrintArea.innerHTML = '';
     el.riskAssessmentPrintArea.innerHTML = '';
@@ -2511,10 +2712,13 @@
     document.head.appendChild(styleTag);
     document.body.classList.add('printing-document');
     document.body.classList.toggle('printing-all', others.length > 0);
+    const pageTitle = document.title;
+    if (fileName) document.title = fileName;
 
     const cleanup = () => {
       document.body.classList.remove('printing-document', 'printing-all');
       styleTag.remove();
+      document.title = pageTitle;
       window.removeEventListener('afterprint', cleanup);
     };
     window.addEventListener('afterprint', cleanup);
@@ -2524,7 +2728,7 @@
 
   function onPrintCallSheetClick() {
     if (!state.callSheetBooking) return;
-    triggerDocumentPrint(el.callSheetPrintArea, renderCallSheetPrintHtml());
+    triggerDocumentPrint(el.callSheetPrintArea, renderCallSheetPrintHtml(), [], docFileName(state.callSheetBooking, 'CallSheet'));
   }
 
   function buildShotListSection(data) {
@@ -2647,7 +2851,7 @@
 
   function onPrintShotListClick() {
     if (!state.shotListBooking) return;
-    triggerDocumentPrint(el.shotListPrintArea, renderShotListPrintHtml());
+    triggerDocumentPrint(el.shotListPrintArea, renderShotListPrintHtml(), [], docFileName(state.shotListBooking, 'ShotList'));
   }
 
   const RA_STANDARD_QUESTIONS = [
@@ -2696,6 +2900,103 @@
     el.raCrewExperts.placeholder = install ? 'One per line, e.g. Matt Geeling - Operations Director' : 'One per line, e.g. Mark Kuczewski - Production Director / Camera Operator';
     document.querySelectorAll('.ra-install-only').forEach((n) => n.classList.toggle('hidden', !install));
     document.querySelectorAll('.ra-film-only').forEach((n) => n.classList.toggle('hidden', install));
+    const drone = raIsDrone();
+    if (drone) el.raHeading.textContent = 'Drone risk assessment';
+    document.querySelectorAll('.ra-drone-only').forEach((n) => n.classList.toggle('hidden', !drone));
+    document.querySelectorAll('.ra-not-drone').forEach((n) => n.classList.toggle('hidden', drone));
+  }
+
+  // ---- Drone risk assessment --------------------------------------------
+  const RA_DRONE_FIELDS = [
+    { key: 'hazard', placeholder: 'Hazard', flex: '0 0 160px' },
+    { key: 'remedy', placeholder: 'Remedy (one per line)', type: 'textarea', flex: '1' },
+    { key: 'risk', placeholder: 'Risk 1–25', flex: '0 0 70px' },
+  ];
+  const RA_DRONE_TEXT_IDS = {
+    pilot: 'raDronePilot', operator_id: 'raDroneOperatorId', operator_expiry: 'raDroneOperatorExpiry',
+    flyer_id: 'raDroneFlyerId', flyer_expiry: 'raDroneFlyerExpiry', kit: 'raDroneKit',
+    notes: 'raDroneNotes', method: 'raDroneMethod', map_note: 'raDroneMapNote',
+  };
+  const RA_DRONE_PILOT_KEYS = ['operator_id', 'operator_expiry', 'flyer_id', 'flyer_expiry', 'kit'];
+
+  function raIsDrone() {
+    return !raIsInstall() && document.getElementById('raIsDrone').checked;
+  }
+
+  // The remembered pilot details for this name (or the only one saved).
+  function raDronePilotFor(name) {
+    const pilots = state.dronePilots || {};
+    const keys = Object.keys(pilots);
+    const n = (name || '').trim().toLowerCase();
+    if (n) {
+      const hit = keys.find((k) => k.toLowerCase() === n)
+        || keys.find((k) => n.startsWith(k.toLowerCase().split(' - ')[0]) || k.toLowerCase().startsWith(n.split(' - ')[0]));
+      if (hit) return { pilot: hit, ...pilots[hit] };
+    }
+    return keys.length === 1 ? { pilot: keys[0], ...pilots[keys[0]] } : null;
+  }
+
+  function fillDrone(d) {
+    d = d || {};
+    for (const [k, id] of Object.entries(RA_DRONE_TEXT_IDS)) document.getElementById(id).value = d[k] || '';
+    const rows = document.getElementById('raDroneChecklistRows');
+    rows.innerHTML = '';
+    for (const r of d.checklist || []) buildCallSheetFieldRow(rows, RA_DRONE_FIELDS, r);
+  }
+
+  // Ticking "drone" on an empty drone section fills in the starting checklist,
+  // method statement and the pilot's remembered IDs.
+  function fillDroneDefaultsIfEmpty() {
+    const rows = document.getElementById('raDroneChecklistRows');
+    const defaults = state.raDroneDefaults || {};
+    if (!rows.querySelector('.callsheet-row')) {
+      for (const r of defaults.checklist || []) buildCallSheetFieldRow(rows, RA_DRONE_FIELDS, r);
+    }
+    const method = document.getElementById('raDroneMethod');
+    if (!method.value.trim()) method.value = defaults.method || '';
+    const pilotEl = document.getElementById('raDronePilot');
+    const known = raDronePilotFor(pilotEl.value || el.raDirectorName.value);
+    if (known) {
+      if (!pilotEl.value.trim()) pilotEl.value = known.pilot;
+      for (const k of RA_DRONE_PILOT_KEYS) {
+        const input = document.getElementById(RA_DRONE_TEXT_IDS[k]);
+        if (!input.value.trim()) input.value = known[k] || '';
+      }
+    }
+  }
+
+  function collectDrone() {
+    const d = { on: raIsDrone() };
+    for (const [k, id] of Object.entries(RA_DRONE_TEXT_IDS)) d[k] = document.getElementById(id).value.trim();
+    d.checklist = collectCallSheetRows(document.getElementById('raDroneChecklistRows'), ['hazard', 'remedy', 'risk']);
+    return d;
+  }
+
+  function raDroneRememberNote(text) {
+    const note = document.getElementById('raDroneRememberNote');
+    note.textContent = text;
+    note.classList.toggle('hidden', !text);
+  }
+
+  async function rememberDronePilot() {
+    const d = collectDrone();
+    if (!d.pilot) {
+      raDroneRememberNote('Fill in the drone operator / pilot first.');
+      return;
+    }
+    const btn = document.getElementById('raDroneRememberBtn');
+    btn.disabled = true;
+    try {
+      const pilot = { pilot: d.pilot };
+      for (const k of RA_DRONE_PILOT_KEYS) pilot[k] = d[k];
+      const data = await apiPost('api/doc_settings.php', { drone_pilot: pilot });
+      state.dronePilots = data.drone_pilots || {};
+      raDroneRememberNote(`Saved — these fill in automatically on drone risk assessments for ${d.pilot}.`);
+    } catch (err) {
+      raDroneRememberNote(err.message);
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   function renderInstallArrangementsRows(data) {
@@ -2808,6 +3109,13 @@
     try {
       const data = await apiGet(`api/risk_assessment_get.php?booking_id=${booking.id}`);
       state.riskAssessmentBooking = data.booking;
+      state.raDroneDefaults = data.drone_defaults || {};
+      state.dronePilots = data.drone_pilots || {};
+      document.getElementById('raIsDrone').checked = !!(data.drone && data.drone.on);
+      fillDrone(data.drone);
+      raDroneRememberNote('');
+      docImages.ra = Array.isArray(data.images) ? data.images.slice() : [];
+      renderDocImages('ra');
       applyRaKind();
       loadRaTemplateOptions();
       el.raAssessmentDate.value = (data.standard_arrangements && data.standard_arrangements.assessment_date) || new Date().toISOString().slice(0, 10);
@@ -2949,6 +3257,8 @@
         signoff_director_date: el.raSignoffDirectorDate.value,
         signoff_producer_name: el.raSignoffProducerName.value.trim(),
         signoff_producer_date: el.raSignoffProducerDate.value,
+        drone: raIsInstall() ? null : collectDrone(),
+        images: docImagesForSave('ra'),
       });
       if (state.standaloneDocType) {
         await apiPost(`api/standalone_doc_update.php?id=${state.riskAssessmentBooking.id}`, {
@@ -3050,6 +3360,8 @@
         </div>
       </div>
 
+      ${docImagesPrintHtml('ra')}
+
       <table class="cs-print-table ra-print-signoff-table">
         <thead><tr><th style="width:34%">Installation lead</th><th style="width:42%">Signature</th><th>Date</th></tr></thead>
         <tbody><tr><td>${csEscapeHtml(el.raSignoffDirectorName.value)}</td><td>${raSignatureHtml(el.raSignoffDirectorName.value)}</td><td>${signedOn(el.raSignoffDirectorDate.value)}</td></tr></tbody>
@@ -3062,8 +3374,143 @@
     `;
   }
 
+  // Risk = consequence × likelihood (1–25): the colour band for a score.
+  function droneRiskColour(score) {
+    const n = parseInt(score, 10);
+    if (!n) return '';
+    if (n <= 4) return '#8fce7a';
+    if (n <= 9) return '#ffe066';
+    if (n <= 16) return '#f6a94a';
+    return '#e06666';
+  }
+
+  function renderDroneRiskAssessmentPrintHtml() {
+    const booking = state.riskAssessmentBooking;
+    const start = new Date(booking.start_datetime.replace(' ', 'T'));
+    const longDate = (d) => d.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
+    const shortDate = (v) => (v ? new Date(v + 'T00:00:00').toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+    const multiline = (v) => csEscapeHtml(v || '').replace(/\n/g, '<br>');
+    const w3wSlug = (booking.what3words || '').replace(/^\/\/\//, '');
+    const d = collectDrone();
+    const hazards = collectCallSheetRows(el.raHazardRows, ['hazard', 'to_whom', 'precautions', 'level']);
+    const withExpiry = (id, expiry) => `${csEscapeHtml(id)}${expiry ? ` <span class="ra-expiry">(expires ${shortDate(expiry)})</span>` : ''}`;
+    const consequences = ['Negligible', 'Minor', 'Moderate', 'Major', 'Catastrophic'];
+    const likelihoods = [[5, 'Almost certain'], [4, 'Likely'], [3, 'Possible'], [2, 'Unlikely'], [1, 'Rare']];
+    const methodLines = d.method.split('\n').map((l) => l.trim()).filter(Boolean);
+
+    return `
+      <div class="doc-print-masthead">
+        <div class="doc-print-masthead-text">
+          <h1>DRONE RISK ASSESSMENT</h1>
+          <p class="cs-day">${csEscapeHtml(booking.title)} — ${longDate(start)}</p>
+          ${lastSavedPrintHtml('riskAssessment')}
+        </div>
+        <img class="doc-print-masthead-logo" src="fuzzy-duck-logo.png" alt="Fuzzy Duck">
+      </div>
+
+      <table class="cs-print-table ra-print-header-table">
+        <tbody>
+          <tr><td class="ra-header-label">Client</td><td>${csEscapeHtml(el.raClientName.value)}</td></tr>
+          <tr><td class="ra-header-label">Location</td><td>${csEscapeHtml(booking.location || '')}${booking.what3words ? ` — what3words: <a href="https://what3words.com/${csEscapeHtml(w3wSlug)}">${csEscapeHtml(booking.what3words)}</a>` : ''}</td></tr>
+          <tr><td class="ra-header-label">Location contact</td><td>${csEscapeHtml(el.raLocationContact.value)}</td></tr>
+          <tr><td class="ra-header-label">Director</td><td>${csEscapeHtml(el.raDirectorName.value)}${el.raDirectorMobile.value ? ' — ' + csEscapeHtml(el.raDirectorMobile.value) : ''}</td></tr>
+          <tr><td class="ra-header-label">Production Manager</td><td>${csEscapeHtml(el.raPmName.value)}${el.raPmMobile.value ? ' — ' + csEscapeHtml(el.raPmMobile.value) : ''}</td></tr>
+        </tbody>
+      </table>
+
+      <div class="cs-print-box">
+        <div class="cs-print-box-title">BRIEF DESCRIPTION</div>
+        <div class="cs-print-box-body"><p>${multiline(el.raBriefDescription.value)}</p></div>
+      </div>
+
+      <div class="cs-print-box">
+        <div class="cs-print-box-title">CREW / EXPERTS ENGAGED</div>
+        <div class="cs-print-box-body"><p>${multiline(el.raCrewExperts.value)}</p></div>
+      </div>
+
+      <div class="cs-print-box">
+        <div class="cs-print-box-title">DRONE FLIGHT DETAILS</div>
+        <div class="cs-print-box-body">
+          <table class="cs-print-table ra-print-header-table">
+            <tbody>
+              <tr><td class="ra-header-label">Drone operator / pilot</td><td>${csEscapeHtml(d.pilot)}</td></tr>
+              <tr><td class="ra-header-label">Operator ID</td><td>${withExpiry(d.operator_id, d.operator_expiry)}</td></tr>
+              <tr><td class="ra-header-label">Flyer ID</td><td>${withExpiry(d.flyer_id, d.flyer_expiry)}</td></tr>
+              <tr><td class="ra-header-label">Kit</td><td>${csEscapeHtml(d.kit)}</td></tr>
+              ${d.notes ? `<tr><td class="ra-header-label">Notes</td><td>${multiline(d.notes)}</td></tr>` : ''}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="cs-print-box">
+        <div class="cs-print-box-title">RISK MATRIX — RISK = CONSEQUENCE × LIKELIHOOD</div>
+        <div class="cs-print-box-body">
+          <table class="cs-print-table ra-print-matrix">
+            <thead><tr><th>Likelihood</th>${consequences.map((c, i) => `<th>${i + 1} ${c}</th>`).join('')}</tr></thead>
+            <tbody>${likelihoods.map(([n, label]) => `<tr><td>${n} ${label}</td>${[1, 2, 3, 4, 5].map((c) => `<td style="background:${droneRiskColour(n * c)};text-align:center;font-weight:700;">${n * c}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table>
+          <p style="font-size:0.8rem;">1–4 Low &nbsp; 5–9 Medium &nbsp; 10–16 High &nbsp; 17–25 Extreme</p>
+        </div>
+      </div>
+
+      <div class="cs-print-box cs-print-box-breakable">
+        <div class="cs-print-box-title">FLIGHT RISK ASSESSMENT CHECKLIST</div>
+        <div class="cs-print-box-body">${d.checklist.length ? `
+          <table class="cs-print-table ra-print-hazards-table">
+            <thead><tr><th style="width:22%">Hazard</th><th>Remedy</th><th style="width:8%">Risk</th></tr></thead>
+            <tbody>${d.checklist.map((r) => `
+              <tr>
+                <td>${csEscapeHtml(r.hazard)}</td>
+                <td><ul class="ra-precautions-list">${r.remedy.split('\n').map((p) => p.trim()).filter(Boolean).map((p) => `<li>${csEscapeHtml(p)}</li>`).join('')}</ul></td>
+                <td style="text-align:center;font-weight:700;${droneRiskColour(r.risk) ? `background:${droneRiskColour(r.risk)};` : ''}">${csEscapeHtml(r.risk)}</td>
+              </tr>`).join('')}</tbody>
+          </table>` : '<p style="font-size:0.8rem;color:#777;">None added.</p>'}</div>
+      </div>
+
+      <div class="cs-print-box cs-print-box-breakable">
+        <div class="cs-print-box-title">PROPOSED FLIGHT PLAN — METHOD STATEMENT</div>
+        <div class="cs-print-box-body">
+          ${methodLines.map((l) => `<p style="margin:0 0 0.35rem;">${csEscapeHtml(l)}</p>`).join('')}
+          ${d.map_note ? `<p><strong>${multiline(d.map_note)}</strong></p>` : ''}
+        </div>
+      </div>
+
+      ${hazards.length ? `
+      <div class="cs-print-box cs-print-box-breakable">
+        <div class="cs-print-box-title">OTHER HAZARDS IDENTIFIED</div>
+        <div class="cs-print-box-body">
+          <table class="cs-print-table ra-print-hazards-table">
+            <thead><tr><th style="width:16%">Hazard</th><th style="width:12%">To whom</th><th>Precautions required</th><th style="width:6%">Level</th></tr></thead>
+            <tbody>${hazards.map((h) => `
+              <tr>
+                <td>${csEscapeHtml(h.hazard)}</td>
+                <td>${csEscapeHtml(h.to_whom)}</td>
+                <td><ul class="ra-precautions-list">${h.precautions.split('\n').map((p) => p.trim()).filter(Boolean).map((p) => `<li>${csEscapeHtml(p)}</li>`).join('')}</ul></td>
+                <td>${csEscapeHtml(h.level)}</td>
+              </tr>`).join('')}</tbody>
+          </table>
+        </div>
+      </div>` : ''}
+
+      <p style="font-size:0.8rem;">Nearest A&amp;E: ${multiline(el.raNearestAe.value)}</p>
+
+      ${docImagesPrintHtml('ra')}
+
+      <table class="cs-print-table ra-print-signoff-table">
+        <thead><tr><th>Director</th><th>Signature</th><th>Date</th></tr></thead>
+        <tbody><tr><td>${csEscapeHtml(el.raSignoffDirectorName.value)}</td><td>${raSignatureHtml(el.raSignoffDirectorName.value)}</td><td>${csEscapeHtml(el.raSignoffDirectorDate.value)}</td></tr></tbody>
+      </table>
+      <table class="cs-print-table ra-print-signoff-table">
+        <thead><tr><th>Producer</th><th>Signature</th><th>Date</th></tr></thead>
+        <tbody><tr><td>${csEscapeHtml(el.raSignoffProducerName.value)}</td><td>${raSignatureHtml(el.raSignoffProducerName.value)}</td><td>${csEscapeHtml(el.raSignoffProducerDate.value)}</td></tr></tbody>
+      </table>
+    `;
+  }
+
   function renderRiskAssessmentPrintHtml() {
     if (raIsInstall()) return renderInstallRiskAssessmentPrintHtml();
+    if (raIsDrone()) return renderDroneRiskAssessmentPrintHtml();
     const booking = state.riskAssessmentBooking;
     const start = new Date(booking.start_datetime.replace(' ', 'T'));
     const dateLabel = start.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
@@ -3164,6 +3611,8 @@
         <div class="cs-print-box-body">${matrixHtml}</div>
       </div>
 
+      ${docImagesPrintHtml('ra')}
+
       <table class="cs-print-table ra-print-signoff-table">
         <thead><tr><th>Director</th><th>Signature</th><th>Date</th></tr></thead>
         <tbody><tr><td>${csEscapeHtml(el.raSignoffDirectorName.value)}</td><td>${raSignatureHtml(el.raSignoffDirectorName.value)}</td><td>${csEscapeHtml(el.raSignoffDirectorDate.value)}</td></tr></tbody>
@@ -3177,7 +3626,8 @@
 
   function onPrintRiskAssessmentClick() {
     if (!state.riskAssessmentBooking) return;
-    triggerDocumentPrint(el.riskAssessmentPrintArea, renderRiskAssessmentPrintHtml());
+    triggerDocumentPrint(el.riskAssessmentPrintArea, renderRiskAssessmentPrintHtml(), [],
+      docFileName(state.riskAssessmentBooking, raIsInstall() ? 'InstallRiskAss' : raIsDrone() ? 'DroneRiskAss' : 'RiskAss'));
   }
 
   async function onUnconfirmClick() {
@@ -3275,7 +3725,7 @@
     tr.className = 'unavailable-panel-row hidden';
 
     const td = document.createElement('td');
-    td.colSpan = 5;
+    td.colSpan = 8;
 
     const panel = document.createElement('div');
     panel.className = 'unavailable-panel';
@@ -3545,6 +3995,12 @@
     const emailCell = document.createElement('td');
     emailCell.textContent = person.email;
 
+    const phoneCell = document.createElement('td');
+    phoneCell.textContent = person.phone || '';
+
+    const regCell = document.createElement('td');
+    regCell.textContent = person.car_reg || '';
+
     const shooterCell = document.createElement('td');
     const shooterCheckbox = document.createElement('input');
     shooterCheckbox.type = 'checkbox';
@@ -3602,6 +4058,8 @@
     row.appendChild(nameCell);
     row.appendChild(roleCell);
     row.appendChild(emailCell);
+    row.appendChild(phoneCell);
+    row.appendChild(regCell);
     row.appendChild(shooterCell);
     row.appendChild(statusCell);
     row.appendChild(actionsCell);
@@ -3629,6 +4087,19 @@
     emailInput.value = person.email;
     emailCell.appendChild(emailInput);
 
+    const phoneCell = document.createElement('td');
+    const phoneInput = document.createElement('input');
+    phoneInput.type = 'tel';
+    phoneInput.value = person.phone || '';
+    phoneCell.appendChild(phoneInput);
+
+    const regCell = document.createElement('td');
+    const regInput = document.createElement('input');
+    regInput.type = 'text';
+    regInput.value = person.car_reg || '';
+    regInput.style.maxWidth = '110px';
+    regCell.appendChild(regInput);
+
     const shooterCell = document.createElement('td');
     const shooterInput = document.createElement('input');
     shooterInput.type = 'checkbox';
@@ -3654,6 +4125,8 @@
           name: nameInput.value.trim(),
           role: roleInput.value.trim(),
           email: emailInput.value.trim(),
+          phone: phoneInput.value.trim(),
+          car_reg: regInput.value.trim(),
           is_main_shooter: shooterInput.checked,
         });
         await loadPeopleTable();
@@ -3675,6 +4148,8 @@
     row.appendChild(nameCell);
     row.appendChild(roleCell);
     row.appendChild(emailCell);
+    row.appendChild(phoneCell);
+    row.appendChild(regCell);
     row.appendChild(shooterCell);
     row.appendChild(statusCell);
     row.appendChild(actionsCell);
@@ -3688,6 +4163,8 @@
         name: el.personName.value.trim(),
         role: el.personRole.value.trim(),
         email: el.personEmail.value.trim(),
+        phone: el.personPhone.value.trim(),
+        car_reg: el.personCarReg.value.trim(),
         is_main_shooter: el.personIsMainShooter.checked,
       });
       el.personForm.reset();
@@ -3939,7 +4416,17 @@
   });
   el.callSheetBackdrop.addEventListener('click', (e) => { if (e.target === el.callSheetBackdrop) closeCallSheet(); });
   el.csCopyFromBtn.addEventListener('click', onCopyFromCallSheetClick);
-  el.csAddProductionRow.addEventListener('click', () => buildCallSheetFieldRow(el.csProductionRows, CS_PERSON_FIELDS, {}));
+  el.csAddProductionRow.addEventListener('click', () => buildCrewRow({}));
+  document.getElementById('csImageInput').addEventListener('change', (e) => addDocImageFiles('cs', e.target));
+  document.getElementById('raImageInput').addEventListener('change', (e) => addDocImageFiles('ra', e.target));
+  document.getElementById('csAddDefaultKitBtn').addEventListener('click', addDefaultKitLine);
+  document.getElementById('csSaveDefaultKitBtn').addEventListener('click', saveDefaultKitLine);
+  document.getElementById('raIsDrone').addEventListener('change', () => {
+    if (raIsDrone()) fillDroneDefaultsIfEmpty();
+    applyRaKind();
+  });
+  document.getElementById('raAddDroneChecklistRow').addEventListener('click', () => buildCallSheetFieldRow(document.getElementById('raDroneChecklistRows'), RA_DRONE_FIELDS, {}));
+  document.getElementById('raDroneRememberBtn').addEventListener('click', rememberDronePilot);
   el.csAddClientRow.addEventListener('click', () => buildCallSheetFieldRow(el.csClientRows, CS_PERSON_FIELDS, {}));
   el.csAddEquipmentRow.addEventListener('click', () => buildCallSheetFieldRow(el.csEquipmentRows, CS_EQUIPMENT_FIELDS, {}));
   el.csAddScheduleRow.addEventListener('click', () => buildCallSheetFieldRow(el.csScheduleRows, CS_SCHEDULE_FIELDS, {}));

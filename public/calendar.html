@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Production Bookings</title>
-  <link rel="stylesheet" href="style.css?v=20261029b">
+  <link rel="stylesheet" href="style.css?v=20261214a">
   <link rel="icon" type="image/png" href="fuzzy-duck-logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -96,6 +96,8 @@
         <input type="text" id="personName" placeholder="Name" required>
         <input type="text" id="personRole" placeholder="Job title">
         <input type="email" id="personEmail" placeholder="Email" required>
+        <input type="tel" id="personPhone" placeholder="Phone (for call sheets)">
+        <input type="text" id="personCarReg" placeholder="Car reg" style="max-width:120px">
         <label class="checklist-item person-shooter-label">
           <input type="checkbox" id="personIsMainShooter">
           Main shooter
@@ -103,10 +105,10 @@
         <button type="submit" class="primary">Add person</button>
       </form>
       <p id="personFormError" class="form-error hidden"></p>
-      <p class="muted-note">"Main shooter" people are used to prefill the crew list on standalone Call Sheets / Risk Assessments.</p>
+      <p class="muted-note">"Main shooter" people are used to prefill the crew list on standalone Call Sheets / Risk Assessments. Phone and car reg fill in automatically on call sheets.</p>
       <table class="people-table">
         <thead>
-          <tr><th>Name</th><th>Job title</th><th>Email</th><th>Main shooter</th><th>Status</th><th></th></tr>
+          <tr><th>Name</th><th>Job title</th><th>Email</th><th>Phone</th><th>Car reg</th><th>Main shooter</th><th>Status</th><th></th></tr>
         </thead>
         <tbody id="peopleTableBody"></tbody>
       </table>
@@ -422,6 +424,11 @@
           <input type="text" id="csDayInfo" placeholder="e.g. Day 1 of 1">
         </label>
 
+        <label>
+          General notes <span class="muted-note">(printed at the top of the call sheet)</span>
+          <textarea id="csGeneralNotes" rows="3" placeholder="Anything the whole crew needs to know first — e.g. dress code, site induction, security, timings to watch"></textarea>
+        </label>
+
         <div class="callsheet-section">
           <h3>Location</h3>
           <div class="field-row">
@@ -474,6 +481,9 @@
           <h3>Supplier &amp; equipment</h3>
           <div id="csEquipmentRows" class="callsheet-rows"></div>
           <button type="button" id="csAddEquipmentRow" class="secondary-link-btn">+ Add equipment row</button>
+          <button type="button" id="csAddDefaultKitBtn" class="secondary-link-btn" title="Adds the default Fuzzy Duck kit as the first line">+ Add Fuzzy Duck kit</button>
+          <button type="button" id="csSaveDefaultKitBtn" class="secondary-link-btn" title="Saves the 'Fuzzy Duck' line above as the default kit for every call sheet on Fuzzy Duck kit">Save Fuzzy Duck line as the default kit</button>
+          <p id="csDefaultKitNote" class="muted-note hidden"></p>
         </div>
 
         <div class="callsheet-section">
@@ -491,6 +501,12 @@
           <div id="csHospitalCandidates" class="hospital-candidates hidden"></div>
           <button type="button" id="csUseHospitalBtn" class="secondary-link-btn hidden">Use selected hospital</button>
           <textarea id="csNearestAe" rows="2" placeholder="e.g. Gloucestershire Royal Hospital, Great Western Rd, Gloucester (23 miles)"></textarea>
+        </div>
+
+        <div class="callsheet-section">
+          <h3>Images <span class="muted-note">(printed at the end)</span></h3>
+          <div id="csImages" class="doc-images"></div>
+          <label class="secondary-link-btn doc-image-add">+ Add images <input type="file" id="csImageInput" accept="image/*" multiple hidden></label>
         </div>
 
         <p id="callSheetError" class="form-error hidden"></p>
@@ -568,6 +584,11 @@
         </div>
         <p id="raTemplateNote" class="muted-note hidden"></p>
 
+        <label class="checklist-item ra-film-only ra-drone-toggle">
+          <input type="checkbox" id="raIsDrone">
+          Drone flight — make this a drone risk assessment (pilot IDs, flight risk checklist, flight plan)
+        </label>
+
         <div class="callsheet-section">
           <div class="field-row">
             <label>Client <input type="text" id="raClientName"></label>
@@ -596,7 +617,36 @@
           <textarea id="raCrewExperts" rows="3" placeholder="One per line, e.g. Mark Kuczewski - Production Director / Camera Operator"></textarea>
         </div>
 
-        <div class="callsheet-section">
+        <div class="callsheet-section ra-drone-only hidden">
+          <h3>Drone flight details</h3>
+          <div class="field-row">
+            <label>Drone operator / pilot <input type="text" id="raDronePilot" placeholder="e.g. Nigel Moore - Production Director / Drone Operator"></label>
+          </div>
+          <div class="field-row">
+            <label>Operator ID <input type="text" id="raDroneOperatorId" placeholder="GBR-OP-…"></label>
+            <label>Operator ID expiry <input type="date" id="raDroneOperatorExpiry"></label>
+          </div>
+          <div class="field-row">
+            <label>Flyer ID <input type="text" id="raDroneFlyerId" placeholder="GBR-RP-…"></label>
+            <label>Flyer ID expiry <input type="date" id="raDroneFlyerExpiry"></label>
+          </div>
+          <label>Kit <input type="text" id="raDroneKit" placeholder="e.g. DJI Mini 5 Pro 250g"></label>
+          <label>Flight notes <textarea id="raDroneNotes" rows="2" placeholder="e.g. All video shot with an onboard camera. Flown by 1-man team for short period."></textarea></label>
+          <button type="button" id="raDroneRememberBtn" class="secondary-link-btn" title="Fills these in next time for this pilot">Remember these pilot details</button>
+          <p id="raDroneRememberNote" class="muted-note hidden"></p>
+
+          <h3>Flight risk assessment checklist</h3>
+          <p class="field-hint">Risk = consequence × likelihood, 1–25 (the matrix prints with it).</p>
+          <div id="raDroneChecklistRows" class="callsheet-rows"></div>
+          <button type="button" id="raAddDroneChecklistRow" class="secondary-link-btn">+ Add flight risk</button>
+
+          <h3>Proposed flight plan</h3>
+          <label>Method statement <textarea id="raDroneMethod" rows="8"></textarea></label>
+          <label>Flight map notes <textarea id="raDroneMapNote" rows="2" placeholder="e.g. Flight map: Manchester Airport FRZ. Can launch from the park, do not cross threshold."></textarea></label>
+          <p class="field-hint">Add the flight-zone maps and site photos under Images below.</p>
+        </div>
+
+        <div class="callsheet-section ra-not-drone">
           <h3>Fire, first aid, emergency &amp; welfare arrangements</h3>
           <div id="raStandardRows" class="ra-standard-rows"></div>
         </div>
@@ -616,6 +666,12 @@
           <h3 id="raHazardsHeading">Hazards identified &amp; precautions</h3>
           <div id="raHazardRows" class="callsheet-rows"></div>
           <button type="button" id="raAddHazardRow" class="secondary-link-btn">+ Add hazard</button>
+        </div>
+
+        <div class="callsheet-section">
+          <h3>Images <span class="muted-note">(printed at the end — maps, site photos)</span></h3>
+          <div id="raImages" class="doc-images"></div>
+          <label class="secondary-link-btn doc-image-add">+ Add images <input type="file" id="raImageInput" accept="image/*" multiple hidden></label>
         </div>
 
         <div class="callsheet-section">
@@ -652,6 +708,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261106f"></script>
+  <script src="app.js?v=20261214a"></script>
 </body>
 </html>

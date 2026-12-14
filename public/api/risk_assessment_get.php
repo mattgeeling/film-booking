@@ -2,8 +2,10 @@
 
 require_once __DIR__ . '/../../lib/bootstrap.php';
 require_once __DIR__ . '/../../lib/booking_query.php';
+require_once __DIR__ . '/../../lib/doc_schema.php';
 
 require_login();
+ensure_doc_schema(db());
 
 $bookingId = (int) ($_GET['booking_id'] ?? 0);
 if ($bookingId <= 0) {
@@ -181,6 +183,37 @@ function ra_default_hazards(): array
     ];
 }
 
+/** A drone risk assessment's starting point (from the UU1350 drone RA, Dec 2026). */
+function ra_drone_defaults(): array
+{
+    return [
+        'checklist' => [
+            ['hazard' => 'Flight restriction zone (FRZ) / controlled airspace', 'remedy' => 'Check the airspace map before the shoot and mark any FRZ on the flight map. Do not fly within an airport FRZ or runway path without permission. Keep flight time to a minimum and keep as low as possible.', 'risk' => '4'],
+            ['hazard' => 'Uncommanded loss of height', 'remedy' => "Ensure that the amount of time the UAV is flying in the vicinity of people, property or other sensitive areas is kept to a minimum.\nEnsure that at all times we operate within the 'Permissions' granted by the CAA.", 'risk' => '2'],
+            ['hazard' => 'Battery exhaustion', 'remedy' => "Check battery charge prior to flight; don't fly beyond 20 minutes or 30%.\nEnsure a sufficient number of batteries are available before leaving for location.", 'risk' => '2'],
+            ['hazard' => 'Spinning propellers', 'remedy' => "Ensure that all personnel remain clear once the craft is powered.\nDuring take off and landing ensure that a safe cordon remains in place.\nMaintain a good look-out at all times.", 'risk' => '1'],
+            ['hazard' => 'Pilot incapacitation', 'remedy' => 'Ensure all relevant personnel are aware of the failsafe trigger mounted upon the controller unit.', 'risk' => '1'],
+            ['hazard' => 'Unusual site circumstance', 'remedy' => 'Ensure personnel are exclusively flying where allowed to — away from any hazardous areas.', 'risk' => '1'],
+            ['hazard' => 'Unsuitable weather', 'remedy' => "Weather forecast to be checked ahead of the flight schedule.\nIf safe to fly, then proceed. If unsuitable, postpone.", 'risk' => '2'],
+            ['hazard' => 'Overhead lines', 'remedy' => 'The pilot must identify all overhead cables prior to flying the drone. This will be completed as a dynamic risk assessment, and the pilot will keep the drone at least 50m away from any overhead cables, as requested by National Grid.', 'risk' => '3'],
+            ['hazard' => 'Preservation of buildings', 'remedy' => 'Avoid flying within 50m of buildings where possible.', 'risk' => '2'],
+        ],
+        'method' => implode("\n", [
+            '1. Only competent and authorised persons with Operational Authorisation from the CAA are allowed to pilot drones for Fuzzy Duck, and will work within the operational limits of the operator\'s manual.',
+            '2. A risk assessment will be carried out before the project starts to confirm the safety of the task, and a site survey completed. The flight will only proceed if the pilot deems the route safe. Where necessary the pilot may change the planned flight path for a safer route.',
+            '3. The pilot will prepare safe take-off and landing positions free of any obstacles, obstructions and persons.',
+            '4. The pilot will check the drone and all related equipment. All flights will start with batteries at full charge.',
+            '5. The drone will always be flown within visual line of sight at an altitude no higher than 400ft from ground level.',
+            '6. The drone will remain a minimum of 30m away on take-off and landing, and 50m in general flight, from members of the public who are not informed or under the pilot\'s control.',
+            '7. Where possible, the pilot will find alternatives to hovering or loitering the drone over property, sensitive areas and people.',
+            '8. Where there are overhead lines, the pilot will keep at a safe height and distance.',
+            '9. Where the flight path needs to enter a flight restricted zone, the pilot will contact the necessary authorities first.',
+            '10. When the drone indicates its batteries are at 30%, the pilot will assess the power needed, finish the filming or photography sequence and return the drone to the landing location to change batteries.',
+            '11. When the drone filming is complete, the footage will be checked and saved for later editing.',
+        ]),
+    ];
+}
+
 // A booking changed between film and install: what's saved is the other kind,
 // so show that kind's defaults. Nothing's overwritten until it's saved.
 $bookingType = booking_type_of($booking);
@@ -231,6 +264,7 @@ json_ok([
         'location' => $booking['location'],
         'what3words' => $booking['what3words'],
         'client_name' => $booking['client_name'],
+        'synergist_job_number' => $booking['synergist_job_number'] ?? '',
         'start_datetime' => $booking['start_datetime'],
         'end_datetime' => $booking['end_datetime'],
     ],
@@ -251,6 +285,10 @@ json_ok([
     'signoff_director_date' => $ra['signoff_director_date'] ?? '',
     'signoff_producer_name' => $ra['signoff_producer_name'] ?? '',
     'signoff_producer_date' => $ra['signoff_producer_date'] ?? '',
+    'drone' => !empty($ra['drone']) ? json_decode($ra['drone'], true) : null,
+    'drone_defaults' => ra_drone_defaults(),
+    'drone_pilots' => app_setting($pdo, 'drone_pilots') ?: (object) [],
+    'images' => !empty($ra['images']) ? (json_decode($ra['images'], true) ?: []) : [],
     'saved' => (bool) $ra,
     'updated_at' => $ra ? (int) $ra['updated_ts'] : null,
 ]);
