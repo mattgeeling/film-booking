@@ -107,13 +107,20 @@ function render_call_sheet_email_html(array $ctx): string
         if (!$rows) {
             return '<p style="font-size:13px;color:#9ca3af;margin:4px 0;">None added.</p>';
         }
+        // A Car reg column only when someone on the list has one.
+        $hasReg = false;
+        foreach ($rows as $r) {
+            if (trim((string) ($r['reg'] ?? '')) !== '') $hasReg = true;
+        }
+        $cell = '<td style="padding:5px 8px;border-bottom:1px solid #f0f0f0;font-size:13px;">';
         $rowsHtml = '';
         foreach ($rows as $r) {
             $rowsHtml .= '<tr>'
-                . '<td style="padding:5px 8px;border-bottom:1px solid #f0f0f0;font-size:13px;">' . $e($r['name'] ?? '') . '</td>'
-                . '<td style="padding:5px 8px;border-bottom:1px solid #f0f0f0;font-size:13px;">' . $e($r['title'] ?? '') . '</td>'
-                . '<td style="padding:5px 8px;border-bottom:1px solid #f0f0f0;font-size:13px;">' . $e($r['contact'] ?? '') . '</td>'
-                . '<td style="padding:5px 8px;border-bottom:1px solid #f0f0f0;font-size:13px;">' . $e($r['call_time'] ?? '') . '</td>'
+                . $cell . $e($r['name'] ?? '') . '</td>'
+                . $cell . $e($r['title'] ?? '') . '</td>'
+                . $cell . $e($r['contact'] ?? '') . '</td>'
+                . $cell . $e($r['call_time'] ?? '') . '</td>'
+                . ($hasReg ? $cell . $e($r['reg'] ?? '') . '</td>' : '')
                 . '</tr>';
         }
         return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr style="background:#f5f5f5;">'
@@ -121,6 +128,7 @@ function render_call_sheet_email_html(array $ctx): string
             . '<td style="padding:5px 8px;font-size:12px;font-weight:700;">Title</td>'
             . '<td style="padding:5px 8px;font-size:12px;font-weight:700;">Contact</td>'
             . '<td style="padding:5px 8px;font-size:12px;font-weight:700;">Call time</td>'
+            . ($hasReg ? '<td style="padding:5px 8px;font-size:12px;font-weight:700;">Car reg</td>' : '')
             . '</tr>' . $rowsHtml . '</table>';
     };
 
@@ -149,7 +157,11 @@ function render_call_sheet_email_html(array $ctx): string
         $locationBody = '<p style="font-size:13px;color:#9ca3af;margin:2px 0;">No location details added.</p>';
     }
 
-    $boxes = $box('Location', $locationBody);
+    $boxes = '';
+    if (trim((string) ($sheet['general_notes'] ?? '')) !== '') {
+        $boxes .= $box('General notes', '<p style="margin:2px 0;font-size:13px;">' . nl2br($e(trim($sheet['general_notes']))) . '</p>');
+    }
+    $boxes .= $box('Location', $locationBody);
 
     if (!empty($sheet['weather_summary'])) {
         $weatherBody = nl2br($e($sheet['weather_summary']));
