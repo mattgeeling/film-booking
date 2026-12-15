@@ -29,4 +29,10 @@ session_regenerate_id(true);
 $_SESSION['user_email'] = (string) $data['e'];
 $_SESSION['user_name'] = (string) ($data['n'] ?? $data['e']);
 $page = preg_match('/^[a-z-]+\.html$/', (string) ($data['p'] ?? '')) ? $data['p'] : 'calendar.html';
-header('Location: ../' . $page . (!empty($data['embed']) ? '?embed=1' : ''));
+// The page's last-change time goes on the address, so a browser never shows
+// an older copy it kept from before a deploy.
+$query = array_filter([
+    'embed' => !empty($data['embed']) ? '1' : null,
+    'v' => (string) (@filemtime(__DIR__ . '/../' . $page) ?: time()),
+]);
+header('Location: ../' . $page . '?' . http_build_query($query));

@@ -1741,3 +1741,7 @@ body.gathering-docs #riskAssessmentBackdrop { visibility: hidden; }
 /* Remember pilot details: a real button */
 #raDroneRememberBtn { margin: 0.25rem 0 0.75rem; padding: 0.35rem 0.8rem; border: 1px solid var(--border); border-radius: 6px; background: #fff; font-weight: 600; cursor: pointer; }
 #raDroneRememberBtn:hover { text-decoration: none; background: #f6f6f6; }
+
+/* People: every other person lightly shaded so rows are easier to follow */
+.people-table tr.person-alt > td { background: #f6f7f9; }
+.people-table tr.clickable-row.person-alt:hover > td { background: #eef0f4; }

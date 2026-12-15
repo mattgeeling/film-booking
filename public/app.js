@@ -3707,10 +3707,14 @@
   async function loadPeopleTable() {
     const people = await apiGet('api/people_list.php?include_inactive=1');
     el.peopleTableBody.innerHTML = '';
-    for (const person of people) {
-      el.peopleTableBody.appendChild(buildPersonRow(person));
-      el.peopleTableBody.appendChild(buildUnavailablePanelRow(person));
-    }
+    // Every other person (and their unavailable-days panel) is shaded.
+    people.forEach((person, i) => {
+      const row = buildPersonRow(person);
+      const panel = buildUnavailablePanelRow(person);
+      if (i % 2) { row.classList.add('person-alt'); panel.classList.add('person-alt'); }
+      el.peopleTableBody.appendChild(row);
+      el.peopleTableBody.appendChild(panel);
+    });
   }
 
   function buildUnavailablePanelRow(person) {
