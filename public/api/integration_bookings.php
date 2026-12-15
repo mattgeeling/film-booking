@@ -1,7 +1,8 @@
 <?php
 
 // For Job Health: shoots between two dates (confirmed and pencilled — not
-// cancelled), with their Synergist job number and who's on them, so Job
+// cancelled), with their Synergist job number, who's on them and the call
+// sheet / risk assessment still to do on their checklist, so Job
 // Health can put them on its schedule. No sign-in; instead the request must
 // carry the key shared with Job Health (X-Integration-Key header).
 
@@ -21,7 +22,8 @@ if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) || !preg_match('/^\d{4}-\d{2}-\d
 
 $pdo = db();
 $stmt = $pdo->prepare(
-    "SELECT b.id, b.title, b.status, b.doc_type, b.synergist_job_number, b.start_datetime, b.end_datetime, c.name AS client_name
+    "SELECT b.id, b.title, b.status, b.doc_type, b.synergist_job_number, b.start_datetime, b.end_datetime, c.name AS client_name,
+            b.checklist_call_sheet, b.checklist_call_sheet_na, b.checklist_risk_assessment
      FROM bookings b LEFT JOIN clients c ON c.id = b.client_id
      WHERE b.is_standalone_doc = 0 AND b.status IN ('pencil', 'confirmed')
        AND b.start_datetime < DATE_ADD(?, INTERVAL 1 DAY) AND b.end_datetime >= ?
@@ -52,5 +54,10 @@ json_ok(array_map(fn($b) => [
     'start' => $b['start_datetime'],
     'end' => $b['end_datetime'],
     'people' => $people[$b['id']] ?? [],
+    // Prep still to do on the booking's checklist (ticked there, it goes).
+    'prep' => array_values(array_filter([
+        !$b['checklist_call_sheet'] && !$b['checklist_call_sheet_na'] ? 'Call sheet' : null,
+        !$b['checklist_risk_assessment'] ? 'Risk assessment' : null,
+    ])),
     'url' => $base !== '' ? $base . '/calendar.html?date=' . substr($b['start_datetime'], 0, 10) : null,
 ], $bookings));
