@@ -586,7 +586,7 @@
 
         <label class="checklist-item ra-film-only ra-drone-toggle">
           <input type="checkbox" id="raIsDrone">
-          Drone flight — make this a drone risk assessment (pilot IDs, flight risk checklist, flight plan)
+          This shoot includes a drone flight — adds a separate drone risk assessment (pilot IDs, flight risk checklist, flight plan) alongside this one
         </label>
 
         <div class="callsheet-section">
@@ -617,7 +617,8 @@
           <textarea id="raCrewExperts" rows="3" placeholder="One per line, e.g. Mark Kuczewski - Production Director / Camera Operator"></textarea>
         </div>
 
-        <div class="callsheet-section ra-drone-only hidden">
+        <div class="callsheet-section ra-drone-only ra-drone-panel hidden">
+          <h3>Drone risk assessment <span class="muted-note">(a separate document — print it with "Print drone RA")</span></h3>
           <h3>Drone flight details</h3>
           <div class="field-row">
             <label>Drone operator / pilot <input type="text" id="raDronePilot" placeholder="e.g. Nigel Moore - Production Director / Drone Operator"></label>
@@ -643,10 +644,13 @@
           <h3>Proposed flight plan</h3>
           <label>Method statement <textarea id="raDroneMethod" rows="8"></textarea></label>
           <label>Flight map notes <textarea id="raDroneMapNote" rows="2" placeholder="e.g. Flight map: Manchester Airport FRZ. Can launch from the park, do not cross threshold."></textarea></label>
-          <p class="field-hint">Add the flight-zone maps and site photos under Images below.</p>
+
+          <h3>Drone images <span class="muted-note">(flight-zone maps, take-off spot — printed at the end of the drone RA)</span></h3>
+          <div id="raDroneImages" class="doc-images"></div>
+          <label class="secondary-link-btn doc-image-add">+ Add images <input type="file" id="raDroneImageInput" accept="image/*" multiple hidden></label>
         </div>
 
-        <div class="callsheet-section ra-not-drone">
+        <div class="callsheet-section">
           <h3>Fire, first aid, emergency &amp; welfare arrangements</h3>
           <div id="raStandardRows" class="ra-standard-rows"></div>
         </div>
@@ -694,6 +698,7 @@
           <div class="modal-actions-right">
             <button type="button" id="cancelRiskAssessmentBtn">Close</button>
             <button type="button" id="printRiskAssessmentBtn">Print / Save PDF</button>
+            <button type="button" id="printDroneRiskAssessmentBtn" class="ra-drone-only hidden">Print drone RA</button>
             <button type="button" id="saveRiskAssessmentBtn" class="primary">Save</button>
           </div>
         </div>
@@ -708,6 +713,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261214a"></script>
+  <script src="app.js?v=20261215a"></script>
 </body>
 </html>

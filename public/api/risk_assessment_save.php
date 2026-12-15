@@ -121,6 +121,7 @@ if ($drone !== null) {
         'checklist' => $checklist,
         'method' => $text('method', 10000),
         'map_note' => $text('map_note', 2000),
+        'images' => clean_doc_images($drone['images'] ?? []),
     ];
 }
 $pdo->prepare('UPDATE risk_assessments SET drone = ?, images = ? WHERE booking_id = ?')->execute([

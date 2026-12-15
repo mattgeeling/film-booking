@@ -1377,7 +1377,8 @@
         closeCallSheet();
       }
       await openRiskAssessment(booking);
-      const risk = renderRiskAssessmentPrintHtml();
+      let risk = renderRiskAssessmentPrintHtml();
+      if (raIsDrone()) risk += `<div style="break-before:page;">${renderDroneRiskAssessmentPrintHtml()}</div>`;
       closeRiskAssessment();
       let shots = '';
       if (!booking.checklist_shot_list_na) {
@@ -1848,10 +1849,12 @@
 
   // Images on a document (call sheet or risk assessment), printed at the end:
   // [{src (a shrunk JPEG as a data URL), caption}].
-  const docImages = { cs: [], ra: [] };
+  // 'drone' is the drone risk assessment's own set (flight maps etc.).
+  const docImages = { cs: [], ra: [], drone: [] };
+  const DOC_IMAGE_BOXES = { cs: 'csImages', ra: 'raImages', drone: 'raDroneImages' };
 
   function renderDocImages(kind) {
-    const box = document.getElementById(kind === 'cs' ? 'csImages' : 'raImages');
+    const box = document.getElementById(DOC_IMAGE_BOXES[kind]);
     box.innerHTML = '';
     docImages[kind].forEach((img, i) => {
       const item = document.createElement('div');
@@ -2900,10 +2903,9 @@
     el.raCrewExperts.placeholder = install ? 'One per line, e.g. Matt Geeling - Operations Director' : 'One per line, e.g. Mark Kuczewski - Production Director / Camera Operator';
     document.querySelectorAll('.ra-install-only').forEach((n) => n.classList.toggle('hidden', !install));
     document.querySelectorAll('.ra-film-only').forEach((n) => n.classList.toggle('hidden', install));
+    // The drone RA is an extra, separate document; the normal RA stays whole.
     const drone = raIsDrone();
-    if (drone) el.raHeading.textContent = 'Drone risk assessment';
     document.querySelectorAll('.ra-drone-only').forEach((n) => n.classList.toggle('hidden', !drone));
-    document.querySelectorAll('.ra-not-drone').forEach((n) => n.classList.toggle('hidden', drone));
   }
 
   // ---- Drone risk assessment --------------------------------------------
@@ -2969,6 +2971,7 @@
     const d = { on: raIsDrone() };
     for (const [k, id] of Object.entries(RA_DRONE_TEXT_IDS)) d[k] = document.getElementById(id).value.trim();
     d.checklist = collectCallSheetRows(document.getElementById('raDroneChecklistRows'), ['hazard', 'remedy', 'risk']);
+    d.images = docImagesForSave('drone');
     return d;
   }
 
@@ -3116,6 +3119,8 @@
       raDroneRememberNote('');
       docImages.ra = Array.isArray(data.images) ? data.images.slice() : [];
       renderDocImages('ra');
+      docImages.drone = data.drone && Array.isArray(data.drone.images) ? data.drone.images.slice() : [];
+      renderDocImages('drone');
       applyRaKind();
       loadRaTemplateOptions();
       el.raAssessmentDate.value = (data.standard_arrangements && data.standard_arrangements.assessment_date) || new Date().toISOString().slice(0, 10);
@@ -3392,7 +3397,6 @@
     const multiline = (v) => csEscapeHtml(v || '').replace(/\n/g, '<br>');
     const w3wSlug = (booking.what3words || '').replace(/^\/\/\//, '');
     const d = collectDrone();
-    const hazards = collectCallSheetRows(el.raHazardRows, ['hazard', 'to_whom', 'precautions', 'level']);
     const withExpiry = (id, expiry) => `${csEscapeHtml(id)}${expiry ? ` <span class="ra-expiry">(expires ${shortDate(expiry)})</span>` : ''}`;
     const consequences = ['Negligible', 'Minor', 'Moderate', 'Major', 'Catastrophic'];
     const likelihoods = [[5, 'Almost certain'], [4, 'Likely'], [3, 'Possible'], [2, 'Unlikely'], [1, 'Rare']];
@@ -3476,26 +3480,10 @@
         </div>
       </div>
 
-      ${hazards.length ? `
-      <div class="cs-print-box cs-print-box-breakable">
-        <div class="cs-print-box-title">OTHER HAZARDS IDENTIFIED</div>
-        <div class="cs-print-box-body">
-          <table class="cs-print-table ra-print-hazards-table">
-            <thead><tr><th style="width:16%">Hazard</th><th style="width:12%">To whom</th><th>Precautions required</th><th style="width:6%">Level</th></tr></thead>
-            <tbody>${hazards.map((h) => `
-              <tr>
-                <td>${csEscapeHtml(h.hazard)}</td>
-                <td>${csEscapeHtml(h.to_whom)}</td>
-                <td><ul class="ra-precautions-list">${h.precautions.split('\n').map((p) => p.trim()).filter(Boolean).map((p) => `<li>${csEscapeHtml(p)}</li>`).join('')}</ul></td>
-                <td>${csEscapeHtml(h.level)}</td>
-              </tr>`).join('')}</tbody>
-          </table>
-        </div>
-      </div>` : ''}
-
       <p style="font-size:0.8rem;">Nearest A&amp;E: ${multiline(el.raNearestAe.value)}</p>
+      <p style="font-size:0.8rem;">Read alongside the production risk assessment for this shoot, which covers the fire, first aid, welfare and other hazards.</p>
 
-      ${docImagesPrintHtml('ra')}
+      ${docImagesPrintHtml('drone')}
 
       <table class="cs-print-table ra-print-signoff-table">
         <thead><tr><th>Director</th><th>Signature</th><th>Date</th></tr></thead>
@@ -3510,7 +3498,6 @@
 
   function renderRiskAssessmentPrintHtml() {
     if (raIsInstall()) return renderInstallRiskAssessmentPrintHtml();
-    if (raIsDrone()) return renderDroneRiskAssessmentPrintHtml();
     const booking = state.riskAssessmentBooking;
     const start = new Date(booking.start_datetime.replace(' ', 'T'));
     const dateLabel = start.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
@@ -3603,7 +3590,7 @@
 
       <div class="cs-print-box cs-print-box-breakable">
         <div class="cs-print-box-title">HAZARDS IDENTIFIED / RISKS ARISING</div>
-        <div class="cs-print-box-body">${hazardsTable}</div>
+        <div class="cs-print-box-body">${hazardsTable}${raIsDrone() ? '<p style="font-size:0.8rem;"><strong>Drone flight:</strong> covered by the separate drone risk assessment for this shoot.</p>' : ''}</div>
       </div>
 
       <div class="cs-print-box">
@@ -3627,7 +3614,13 @@
   function onPrintRiskAssessmentClick() {
     if (!state.riskAssessmentBooking) return;
     triggerDocumentPrint(el.riskAssessmentPrintArea, renderRiskAssessmentPrintHtml(), [],
-      docFileName(state.riskAssessmentBooking, raIsInstall() ? 'InstallRiskAss' : raIsDrone() ? 'DroneRiskAss' : 'RiskAss'));
+      docFileName(state.riskAssessmentBooking, raIsInstall() ? 'InstallRiskAss' : 'RiskAss'));
+  }
+
+  function onPrintDroneRiskAssessmentClick() {
+    if (!state.riskAssessmentBooking || !raIsDrone()) return;
+    triggerDocumentPrint(el.riskAssessmentPrintArea, renderDroneRiskAssessmentPrintHtml(), [],
+      docFileName(state.riskAssessmentBooking, 'DroneRiskAss'));
   }
 
   async function onUnconfirmClick() {
@@ -4419,6 +4412,8 @@
   el.csAddProductionRow.addEventListener('click', () => buildCrewRow({}));
   document.getElementById('csImageInput').addEventListener('change', (e) => addDocImageFiles('cs', e.target));
   document.getElementById('raImageInput').addEventListener('change', (e) => addDocImageFiles('ra', e.target));
+  document.getElementById('raDroneImageInput').addEventListener('change', (e) => addDocImageFiles('drone', e.target));
+  document.getElementById('printDroneRiskAssessmentBtn').addEventListener('click', onPrintDroneRiskAssessmentClick);
   document.getElementById('csAddDefaultKitBtn').addEventListener('click', addDefaultKitLine);
   document.getElementById('csSaveDefaultKitBtn').addEventListener('click', saveDefaultKitLine);
   document.getElementById('raIsDrone').addEventListener('change', () => {
