@@ -4527,6 +4527,11 @@
   });
 
   (async function init() {
+    // Table headings stick just under the (sticky) top bar, whatever its height.
+    const topbar = document.querySelector('.topbar');
+    if (topbar && window.ResizeObserver) {
+      new ResizeObserver(() => document.documentElement.style.setProperty('--topbar-h', `${topbar.offsetHeight}px`)).observe(topbar);
+    }
     try {
       const user = await apiGet('api/auth_me.php');
       // Only Matt, Kate, Louis and Greg change bookings; everyone else views.
