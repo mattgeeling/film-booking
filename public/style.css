@@ -1721,3 +1721,23 @@ body.gathering-docs #riskAssessmentBackdrop { visibility: hidden; }
 .doc-print-image img { max-width: 100%; max-height: 120mm; object-fit: contain; }
 .doc-print-image figcaption { font-size: 0.78rem; color: #444; margin-top: 0.2rem; }
 .ra-expiry { color: #555; font-size: 0.85em; }
+
+/* People page: room for the phone/car reg columns, form wraps, table rows line up (Dec 2026) */
+.people-view { max-width: 1180px; }
+.person-form { flex-wrap: wrap; align-items: center; }
+.person-form input[type=text], .person-form input[type=email], .person-form input[type=tel] { flex: 1 1 150px; min-width: 0; }
+.person-form input[type=email] { flex-basis: 200px; }
+.person-form #personCarReg { flex: 0 1 110px; }
+.person-form .person-shooter-label { flex: 0 0 auto; display: flex; align-items: center; gap: 0.35rem; white-space: nowrap; margin: 0; }
+.people-table td.name-cell, .people-table td.actions { display: table-cell; }
+.people-table td.name-cell .avatar-circle { vertical-align: middle; }
+.people-table td.actions { white-space: nowrap; }
+.people-table td.actions button { margin: 0 0.3rem 0.3rem 0; }
+.people-table td { vertical-align: middle; }
+
+/* Hints after a section heading: normal small grey text, not shouty caps */
+.callsheet-section h3 .muted-note { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 0.8rem; }
+
+/* Remember pilot details: a real button */
+#raDroneRememberBtn { margin: 0.25rem 0 0.75rem; padding: 0.35rem 0.8rem; border: 1px solid var(--border); border-radius: 6px; background: #fff; font-weight: 600; cursor: pointer; }
+#raDroneRememberBtn:hover { text-decoration: none; background: #f6f6f6; }
